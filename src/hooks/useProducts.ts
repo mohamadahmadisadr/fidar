@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { ServiceProductItem, FirestoreCategory, Language } from '../types';
-import { fetchServicesFromFirestore, fetchCategoriesFromFirestore } from '../services';
+import { fetchServicesFromFirestore, fetchCategoriesFromFirestore, deduplicateProducts } from '../services';
 
 export const UNCATEGORIZED_ID = '__uncategorized';
 
@@ -70,7 +70,7 @@ export function useProducts(lang: Language = 'en') {
         fetchServicesFromFirestore(),
       ]);
       setCategories(cats);
-      setProducts(prods);
+      setProducts(deduplicateProducts(prods));
     } catch (err) {
       console.error('Error loading Firestore product data:', err);
     } finally {

@@ -54,7 +54,24 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                   </button>
                 </div>
 
-                <form onSubmit={onSave} className="space-y-6">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!editingProduct.category) {
+                      alert('Please select a Category Division.');
+                      return;
+                    }
+                    const hasEn = Boolean(editingProduct.titleEn?.trim());
+                    const hasDe = Boolean(editingProduct.titleDe?.trim());
+                    if (!hasEn && !hasDe) {
+                      alert('Please provide a Product Title in English or German.');
+                      if (formLang !== 'en') setFormLang('en');
+                      return;
+                    }
+                    onSave(e);
+                  }}
+                  className="space-y-6"
+                >
                   {/* Product Metadata Section */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
@@ -154,30 +171,45 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
 
                   {/* Multilingual Content Tabs */}
                   <div className="bg-[#F8FAFC] border border-[#E5E7EB] rounded-2xl p-5 space-y-4">
-                    <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB]">
-                      <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                        <Languages className="w-4 h-4 text-[#002B66]" />
-                        <span>Multilingual Copy & Features</span>
-                      </span>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E5E7EB]">
+                      <div>
+                        <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                          <Languages className="w-4 h-4 text-[#002B66]" />
+                          <span>Multilingual Copy & Features</span>
+                        </span>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Fill English, German, or both. Missing language copy will automatically fall back.
+                        </p>
+                      </div>
 
                       <div className="flex items-center bg-white p-1 rounded-xl border border-[#E5E7EB]">
                         <button
                           type="button"
                           onClick={() => setFormLang('en')}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
                             formLang === 'en' ? 'bg-[#002B66] text-white shadow' : 'text-slate-600 hover:text-slate-900'
                           }`}
                         >
-                          🇬🇧 English
+                          <span>🇬🇧 English</span>
+                          {editingProduct.titleEn?.trim() ? (
+                            <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                          ) : (
+                            <span className="text-[10px] text-amber-400">*</span>
+                          )}
                         </button>
                         <button
                           type="button"
                           onClick={() => setFormLang('de')}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
                             formLang === 'de' ? 'bg-[#002B66] text-white shadow' : 'text-slate-600 hover:text-slate-900'
                           }`}
                         >
-                          🇩🇪 Deutsch
+                          <span>🇩🇪 Deutsch</span>
+                          {editingProduct.titleDe?.trim() ? (
+                            <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                          ) : (
+                            <span className="text-[10px] opacity-60">(Optional)</span>
+                          )}
                         </button>
                       </div>
                     </div>
@@ -186,10 +218,21 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                     {formLang === 'en' && (
                       <div className="space-y-4 animate-in fade-in">
                         <div className="space-y-1.5">
-                          <label className="text-xs font-bold text-slate-700">🇬🇧 Product Title (English) *</label>
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-bold text-slate-700">🇬🇧 Product Title (English)</label>
+                            {editingProduct.titleDe?.trim() && !editingProduct.titleEn?.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingProduct({ ...editingProduct, titleEn: editingProduct.titleDe })}
+                                className="text-[11px] text-[#002B66] font-bold hover:underline"
+                              >
+                                Copy from German
+                              </button>
+                            )}
+                          </div>
                           <input
                             type="text"
-                            required
+                            placeholder="e.g. Stainless Steel Alloy Tubes"
                             disabled={isSaving}
                             value={editingProduct.titleEn || ''}
                             onChange={(e) => setEditingProduct({ ...editingProduct, titleEn: e.target.value })}
@@ -201,6 +244,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                           <label className="text-xs font-bold text-slate-700">🇬🇧 Description (English)</label>
                           <textarea
                             rows={3}
+                            placeholder="Detailed product specifications and usage..."
                             disabled={isSaving}
                             value={editingProduct.descEn || ''}
                             onChange={(e) => setEditingProduct({ ...editingProduct, descEn: e.target.value })}
@@ -226,9 +270,21 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                     {formLang === 'de' && (
                       <div className="space-y-4 animate-in fade-in">
                         <div className="space-y-1.5">
-                          <label className="text-xs font-bold text-slate-700">🇩🇪 Product Title (German / Deutsch)</label>
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-bold text-slate-700">🇩🇪 Product Title (German / Deutsch)</label>
+                            {editingProduct.titleEn?.trim() && !editingProduct.titleDe?.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingProduct({ ...editingProduct, titleDe: editingProduct.titleEn })}
+                                className="text-[11px] text-[#002B66] font-bold hover:underline"
+                              >
+                                Copy from English
+                              </button>
+                            )}
+                          </div>
                           <input
                             type="text"
+                            placeholder="z.B. Edelstahl-Legierungsrohre"
                             disabled={isSaving}
                             value={editingProduct.titleDe || ''}
                             onChange={(e) => setEditingProduct({ ...editingProduct, titleDe: e.target.value })}
@@ -240,6 +296,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                           <label className="text-xs font-bold text-slate-700">🇩🇪 Description (German / Deutsch)</label>
                           <textarea
                             rows={3}
+                            placeholder="Detaillierte Produktspezifikationen..."
                             disabled={isSaving}
                             value={editingProduct.descDe || ''}
                             onChange={(e) => setEditingProduct({ ...editingProduct, descDe: e.target.value })}
@@ -260,8 +317,6 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                         </div>
                       </div>
                     )}
-
-                    {/* Persian Product Tab */}
                   </div>
 
                   <div className="flex justify-end gap-3 pt-3 border-t border-[#E5E7EB]">

@@ -20,4 +20,6 @@ export interface ServiceProductItem {
   sourceCollection?: string;
   sourceDocId?: string;
   sourceItemIndex?: number;
+  createdAt?: number | string;
+  updatedAt?: number | string;
 }

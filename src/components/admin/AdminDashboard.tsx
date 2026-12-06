@@ -7,6 +7,7 @@ import {
   DEFAULT_ADMIN_EMAILS,
   defaultSiteConfig, fetchSiteConfigFromFirestore, updateSiteConfigInFirestore,
   fetchServicesFromFirestore, saveProductToFirestore, deleteProductFromFirestore,
+  deduplicateProducts, cleanupLegacyDuplicatesFromFirestore,
   fetchCategoriesFromFirestore, saveCategoryToFirestore, deleteCategoryFromFirestore,
   fetchRecentConsultations, updateConsultationStatusInFirestore, deleteConsultationInFirestore,
   fetchAnalyticsStatsFromFirestore,
@@ -80,6 +81,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onReturnToSite, 
   const [editingProduct, setEditingProduct] = useState<Partial<ServiceProductItem> | null>(null);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [productFeaturesRaw, setProductFeaturesRaw] = useState<ProductFeaturesRaw>({ en: '', de: '' });
+  const [recentlySavedProductId, setRecentlySavedProductId] = useState<string | null>(null);
 
   // Category Edit/Create Modal
   const [editingCategory, setEditingCategory] = useState<Partial<FirestoreCategory> | null>(null);
@@ -96,10 +98,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onReturnToSite, 
         fetchAnalyticsStatsFromFirestore(),
       ]);
       setSiteConfig(config);
-      setProducts(prods);
+      setProducts(deduplicateProducts(prods));
       setCategories(cats);
       setInquiries(inqs);
       setAnalyticsStats(stats);
+
+      // Silently clean up legacy duplicates from Firestore if any exist
+      cleanupLegacyDuplicatesFromFirestore().catch(() => {});
     } catch (err) {
       console.error('Failed to load admin data:', err);
     } finally {
@@ -141,6 +146,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onReturnToSite, 
 
   // Product CRUD
   const handleOpenEditProduct = (prod: Partial<ServiceProductItem>) => {
+    setFormLang('en');
     setEditingProduct(prod);
     setProductFeaturesRaw({
       en: (prod.featuresEn || []).join('\n'),
@@ -170,26 +176,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onReturnToSite, 
     e.preventDefault();
     if (!editingProduct) return;
 
+    const titleEn = (editingProduct.titleEn || editingProduct.titleDe || '').trim();
+    const titleDe = (editingProduct.titleDe || editingProduct.titleEn || '').trim();
+
+    if (!titleEn && !titleDe) {
+      alert('Please provide a Product Title in English or German.');
+      return;
+    }
+
+    const descEn = (editingProduct.descEn || editingProduct.descDe || '').trim();
+    const descDe = (editingProduct.descDe || editingProduct.descEn || '').trim();
+
     // Convert raw multiline string into features array
-    const featuresEn = productFeaturesRaw.en.split('\n').map(s => s.trim()).filter(Boolean);
-    const featuresDe = productFeaturesRaw.de.split('\n').map(s => s.trim()).filter(Boolean);
+    const rawEn = productFeaturesRaw.en.split('\n').map(s => s.trim()).filter(Boolean);
+    const rawDe = productFeaturesRaw.de.split('\n').map(s => s.trim()).filter(Boolean);
+    const featuresEn = rawEn.length > 0 ? rawEn : rawDe;
+    const featuresDe = rawDe.length > 0 ? rawDe : rawEn;
 
     const payload: Partial<ServiceProductItem> = {
       ...editingProduct,
+      titleEn,
+      titleDe,
+      descEn,
+      descDe,
       featuresEn,
-      featuresDe: featuresDe.length ? featuresDe : featuresEn,
+      featuresDe,
     };
 
     setIsSaving(true);
     setSavingMessage('Saving Product to Firestore...');
     setSaveStatus('Saving product...');
     try {
-      await saveProductToFirestore(payload);
-      setSaveStatus('✓ Product saved successfully!');
+      const savedId = await saveProductToFirestore(payload);
+      setRecentlySavedProductId(savedId);
+      setSaveStatus('✓ Product saved successfully and catalog refreshed!');
       setIsProductModalOpen(false);
       setEditingProduct(null);
+
       await loadAllData();
       onRefreshSiteData();
+
+      setTimeout(() => {
+        setRecentlySavedProductId(null);
+      }, 8000);
       setTimeout(() => setSaveStatus(null), 3500);
     } catch (err) {
       console.error('Error saving product:', err);
@@ -333,8 +362,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onReturnToSite, 
 
   // Filtered Products List
   const filteredProducts = useMemo(() => {
+    const normalize = (s: string) => s.toLowerCase().replace(/&/g, 'and').replace(/[^\w\s]/g, '').trim().replace(/\s+/g, ' ');
     return products.filter((prod) => {
-      const matchCat = productCategoryFilter === 'all' || prod.category === productCategoryFilter;
+      const matchCat = productCategoryFilter === 'all' || 
+        prod.category === productCategoryFilter ||
+        (prod.category && productCategoryFilter && normalize(prod.category) === normalize(productCategoryFilter));
       const q = searchQuery.toLowerCase().trim();
       const matchQuery = !q || 
         (prod.titleEn || '').toLowerCase().includes(q) || 
@@ -471,10 +503,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onReturnToSite, 
               filteredProducts={filteredProducts}
               categories={categories}
               isSaving={isSaving}
+              isLoading={loading}
+              recentlySavedProductId={recentlySavedProductId}
               productCategoryFilter={productCategoryFilter}
               setProductCategoryFilter={setProductCategoryFilter}
               onEditProduct={handleOpenEditProduct}
               onDeleteProduct={handleDeleteProduct}
+              onRefresh={loadAllData}
             />
           )}
 
