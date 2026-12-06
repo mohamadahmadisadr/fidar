@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  loginAdminWithGoogle,
+  loginAdminWithCredentials,
   logoutAdmin,
   subscribeToAuthChanges,
   DEFAULT_ADMIN_EMAILS,
@@ -12,11 +12,11 @@ import { ADMIN_DEV_BYPASS, PUBLIC_ADMIN } from '../devFlags';
 const AUTH_GATE_DISABLED = ADMIN_DEV_BYPASS || PUBLIC_ADMIN;
 
 /** Stand-in user shown when the sign-in gate is disabled. */
-const DEV_USER = {
+const DEV_USER: User = {
   email: 'guest@testing',
   displayName: 'Guest (not signed in)',
   photoURL: null,
-} as unknown as User;
+};
 
 function isEmailAllowed(email: string | null, adminEmails?: string[]): boolean {
   const normalized = (email || '').toLowerCase().trim();
@@ -26,9 +26,8 @@ function isEmailAllowed(email: string | null, adminEmails?: string[]): boolean {
 }
 
 /**
- * Encapsulates Google authentication, session status, and the authorized
- * admin-email whitelist check. Any signed-in account outside the whitelist is
- * immediately signed back out.
+ * Encapsulates admin credential authentication, session status, and the
+ * authorized admin-email whitelist check.
  */
 export function useAdminAuth(adminEmails?: string[]) {
   const [currentUser, setCurrentUser] = useState<User | null>(AUTH_GATE_DISABLED ? DEV_USER : null);
@@ -53,20 +52,20 @@ export function useAdminAuth(adminEmails?: string[]) {
       } else {
         setCurrentUser(null);
         setIsAuthenticated(false);
-        setLoginError(`Access Denied: Google account (${user.email}) is not authorized as an Admin.`);
+        setLoginError(`Access Denied: (${user.email}) is not authorized as an Admin.`);
         await logoutAdmin();
       }
     });
     return () => unsubscribe();
   }, [adminEmails]);
 
-  const login = useCallback(async () => {
+  const login = useCallback(async (email: string, password: string) => {
     setIsLoggingIn(true);
     setLoginError(null);
     try {
-      const user = await loginAdminWithGoogle();
+      const user = await loginAdminWithCredentials(email, password);
       if (!isEmailAllowed(user.email, adminEmails)) {
-        setLoginError(`Access Denied: Google account (${user.email}) is not authorized as an Admin.`);
+        setLoginError(`Access Denied: (${user.email}) is not authorized as an Admin.`);
         await logoutAdmin();
         setIsAuthenticated(false);
         setCurrentUser(null);
@@ -75,14 +74,8 @@ export function useAdminAuth(adminEmails?: string[]) {
         setIsAuthenticated(true);
       }
     } catch (err: any) {
-      console.error('Google Sign-In Error:', err);
-      if (err.code === 'auth/popup-closed-by-user') {
-        setLoginError('Sign-in cancelled. Please complete sign-in via Google popup window.');
-      } else if (err.code === 'auth/unauthorized-domain') {
-        setLoginError('Domain not authorized in Firebase Console. Please add domain under Firebase Auth > Settings > Authorized Domains.');
-      } else {
-        setLoginError(err.message || 'Google Sign-In failed. Ensure Google Provider is enabled in Firebase Console.');
-      }
+      console.error('Admin Sign-In Error:', err);
+      setLoginError(err.message || 'Sign-in failed. Please check your email and password.');
     } finally {
       setIsLoggingIn(false);
     }

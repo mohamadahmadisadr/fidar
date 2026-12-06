@@ -1,0 +1,11 @@
+node_modules
+server/node_modules
+dist
+server/dist
+server/data
+.git
+.env
+.env.*
+!.env.example
+.firebase
+*.log

@@ -1,5 +1,4 @@
-import { doc, getDocs, setDoc, query, collection, limit } from 'firebase/firestore';
-import { db } from './firebaseApp';
+import { apiRequest } from './apiClient';
 import { SiteConfig } from '../types/siteConfig';
 
 export const DEFAULT_ADMIN_EMAILS = [
@@ -63,41 +62,28 @@ export const defaultSiteConfig: SiteConfig = {
 
 export async function fetchSiteConfigFromFirestore(): Promise<SiteConfig> {
   try {
-    const docRef = doc(db, 'site_config', 'general');
-    const snap = await getDocs(query(collection(db, 'site_config'), limit(5)));
-    let foundConfig: SiteConfig | null = null;
-
-    snap.forEach((d) => {
-      if (d.id === 'general') {
-        foundConfig = d.data() as SiteConfig;
-      }
-    });
-
-    if (foundConfig) {
-      return {
-        ...defaultSiteConfig,
-        ...foundConfig,
-        adminEmails: (foundConfig as SiteConfig).adminEmails && (foundConfig as SiteConfig).adminEmails!.length > 0
-          ? (foundConfig as SiteConfig).adminEmails
-          : defaultSiteConfig.adminEmails,
-        adminPinHash: (foundConfig as SiteConfig).adminPinHash || '',
-        topBar: { ...defaultSiteConfig.topBar, ...(foundConfig as SiteConfig).topBar },
-        hero: { ...defaultSiteConfig.hero, ...(foundConfig as SiteConfig).hero },
-        about: { ...defaultSiteConfig.about, ...(foundConfig as SiteConfig).about },
-        social: { ...defaultSiteConfig.social, ...(foundConfig as SiteConfig).social },
-      };
-    }
-
-    // Seed default if missing
-    await setDoc(docRef, defaultSiteConfig);
-    return defaultSiteConfig;
+    const foundConfig = await apiRequest<SiteConfig>('/site-config');
+    return {
+      ...defaultSiteConfig,
+      ...foundConfig,
+      adminEmails: foundConfig.adminEmails && foundConfig.adminEmails.length > 0
+        ? foundConfig.adminEmails
+        : defaultSiteConfig.adminEmails,
+      adminPinHash: foundConfig.adminPinHash || '',
+      topBar: { ...defaultSiteConfig.topBar, ...foundConfig.topBar },
+      hero: { ...defaultSiteConfig.hero, ...foundConfig.hero },
+      about: { ...defaultSiteConfig.about, ...foundConfig.about },
+      social: { ...defaultSiteConfig.social, ...foundConfig.social },
+    };
   } catch (err) {
-    console.error('Error fetching site_config from Firestore:', err);
+    console.error('Error fetching site_config from API:', err);
     return defaultSiteConfig;
   }
 }
 
 export async function updateSiteConfigInFirestore(config: SiteConfig): Promise<void> {
-  const docRef = doc(db, 'site_config', 'general');
-  await setDoc(docRef, config);
+  await apiRequest('/site-config', {
+    method: 'PUT',
+    body: JSON.stringify(config),
+  });
 }

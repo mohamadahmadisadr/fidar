@@ -1,5 +1,4 @@
-import { collection, getDocs, doc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from './firebaseApp';
+import { apiRequest } from './apiClient';
 import { FirestoreCategory } from '../types/category';
 
 export function getIconForCategory(catName: string): string {
@@ -38,49 +37,18 @@ export function normalizeCategoryDoc(docId: string, data: Record<string, any>, s
 }
 
 export async function fetchCategoriesFromFirestore(): Promise<FirestoreCategory[]> {
-  const collectionsToTry = ['categories', 'products'];
-  const categoriesMap = new Map<string, FirestoreCategory>();
-
-  for (const colName of collectionsToTry) {
-    try {
-      const colRef = collection(db, colName);
-      const snapshot = await getDocs(colRef);
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        // A standalone product also has `titleEn`/`nameEn`, so only legacy
-        // category containers from the products collection are eligible there.
-        // Otherwise every product becomes a fake category that cannot be
-        // deleted from the categories collection.
-        const isCategoryDocument = colName === 'categories'
-          ? Boolean(
-              data.en || data.de || data.nameEn || data.nameDe
-              || data.titleEn || data.titleDe || data.name || data.label
-              || Array.isArray(data.items),
-            )
-          : Array.isArray(data.items);
-
-        if (isCategoryDocument) {
-          const cat = normalizeCategoryDoc(docSnap.id, data, colName);
-          if (cat.nameEn && !categoriesMap.has(cat.nameEn)) {
-            categoriesMap.set(cat.nameEn, cat);
-          }
-        }
-      });
-    } catch (err) {
-      console.error(`Error fetching categories from collection ${colName}:`, err);
-    }
+  try {
+    return await apiRequest<FirestoreCategory[]>('/categories');
+  } catch (err) {
+    console.error('Error fetching categories from API:', err);
+    return [];
   }
-
-  return Array.from(categoriesMap.values());
 }
 
 export async function saveCategoryToFirestore(category: Partial<FirestoreCategory>): Promise<void> {
-  const catId = category.id || `cat_${Date.now()}`;
-  const docRef = doc(db, 'categories', catId);
-  await setDoc(docRef, {
-    en: category.nameEn || '',
-    de: category.nameDe || category.nameEn || '',
-    icon: category.icon || 'Globe',
+  await apiRequest('/categories', {
+    method: 'POST',
+    body: JSON.stringify(category),
   });
 }
 
@@ -88,9 +56,7 @@ export async function deleteCategoryFromFirestore(
   category: Pick<FirestoreCategory, 'id' | 'sourceCollection'> | string,
 ): Promise<void> {
   const categoryId = typeof category === 'string' ? category : category.id;
-  const sourceCollection = typeof category === 'string'
-    ? 'categories'
-    : category.sourceCollection || 'categories';
-  const docRef = doc(db, sourceCollection, categoryId);
-  await deleteDoc(docRef);
+  await apiRequest(`/categories/${encodeURIComponent(categoryId)}`, {
+    method: 'DELETE',
+  });
 }

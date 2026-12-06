@@ -1,4 +1,3 @@
-export { db, auth, googleProvider, default as firebaseApp } from './firebaseApp';
 export * from './authService';
 export * from './siteConfigService';
 export * from './productService';
