@@ -2,7 +2,14 @@ import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { getSiteConfig } from './db.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'fidar-dev-secret-change-in-prod';
+const RAW_JWT_SECRET = process.env.JWT_SECRET || '';
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!RAW_JWT_SECRET || RAW_JWT_SECRET === 'fidar-dev-secret-change-in-prod' || RAW_JWT_SECRET === 'change-me-in-env')
+) {
+  throw new Error('JWT_SECRET must be set to a strong random value in production');
+}
+const JWT_SECRET = RAW_JWT_SECRET || 'fidar-dev-secret-change-in-prod';
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface AuthPayload {
@@ -95,16 +102,19 @@ export interface AuthenticatedRequest extends Request {
   adminUser?: AuthPayload;
 }
 
-export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+export function getOptionalAdmin(req: Request): AuthPayload | null {
   const authHeader = req.headers.authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  if (!token) {
-    res.status(401).json({ error: 'Authentication required' });
-    return;
-  }
+  if (!token) return null;
   const payload = verifyToken(token);
-  if (!payload || !isAdminEmailAllowed(payload.email)) {
-    res.status(401).json({ error: 'Invalid or expired session' });
+  if (!payload || !isAdminEmailAllowed(payload.email)) return null;
+  return payload;
+}
+
+export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  const payload = getOptionalAdmin(req);
+  if (!payload) {
+    res.status(401).json({ error: 'Authentication required' });
     return;
   }
   req.adminUser = payload;

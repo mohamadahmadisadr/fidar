@@ -1,8 +1,9 @@
-import express from 'express';
+import express, { type Request, type Response, type NextFunction } from 'express';
 import cors from 'cors';
 import { db, getSiteConfig } from './db.js';
 import {
   AuthenticatedRequest,
+  getOptionalAdmin,
   isAdminEmailAllowed,
   requireAdmin,
   signToken,
@@ -13,8 +14,51 @@ import {
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
 
-app.use(cors({ origin: true, credentials: true }));
+app.set('trust proxy', 1);
+
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGIN || 'https://fidarbs.at,https://www.fidarbs.at,http://localhost:3000,http://127.0.0.1:3000')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.has(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error('Not allowed by CORS'));
+      }
+    },
+    credentials: true,
+  }),
+);
 app.use(express.json({ limit: '10mb' }));
+
+function createRateLimiter(maxRequests: number, windowMs: number) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  return (req: Request, res: Response, next: NextFunction) => {
+    const key = req.ip || 'unknown';
+    const now = Date.now();
+    const entry = hits.get(key);
+    if (!entry || entry.resetAt <= now) {
+      hits.set(key, { count: 1, resetAt: now + windowMs });
+      next();
+      return;
+    }
+    if (entry.count >= maxRequests) {
+      res.status(429).json({ error: 'Too many requests. Please try again later.' });
+      return;
+    }
+    entry.count += 1;
+    next();
+  };
+}
+
+const loginLimiter = createRateLimiter(10, 15 * 60 * 1000);
+const consultationLimiter = createRateLimiter(20, 60 * 60 * 1000);
 
 // Health check
 app.get('/api/health', (_req, res) => {
@@ -22,7 +66,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 // Auth routes
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', loginLimiter, (req, res) => {
   const { email, password } = req.body || {};
   if (typeof email !== 'string' || typeof password !== 'string') {
     res.status(400).json({ error: 'Email and password are required' });
@@ -140,27 +184,55 @@ app.delete('/api/categories/:id', requireAdmin, (req, res) => {
 });
 
 // Site Config
-app.get('/api/site-config', (_req, res) => {
-  res.json(getSiteConfig());
+app.get('/api/site-config', (req, res) => {
+  const config = getSiteConfig();
+  const isAdmin = Boolean(getOptionalAdmin(req));
+  const { adminPinHash: _pin, adminEmails, ...publicConfig } = config;
+  res.json({
+    ...publicConfig,
+    ...(isAdmin ? { adminEmails } : {}),
+    adminPinHash: '',
+  });
 });
 
 app.put('/api/site-config', requireAdmin, (req, res) => {
-  const config = req.body || {};
+  const existing = getSiteConfig();
+  const incoming = req.body || {};
+  const merged = {
+    ...incoming,
+    adminPinHash: incoming.adminPinHash || existing.adminPinHash || '',
+  };
   db.prepare(`
     INSERT INTO site_config (key, data)
     VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET data = excluded.data
-  `).run('general', JSON.stringify(config));
+  `).run('general', JSON.stringify(merged));
   res.json({ ok: true });
 });
 
 // Consultations
-app.post('/api/consultations', (req, res) => {
-  const data = req.body || {};
+app.post('/api/consultations', consultationLimiter, (req, res) => {
+  const raw = req.body || {};
+  const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const email = str(raw.email, 200);
+  const phone = str(raw.phone, 50);
+  const name = str(raw.name, 150);
+  const message = str(raw.message, 4000);
+  if (!name || (!email && !phone)) {
+    res.status(400).json({ error: 'Name and either email or phone are required' });
+    return;
+  }
   const id = `cons_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const createdAt = new Date().toISOString();
   const record = {
-    ...data,
+    ...raw,
+    name,
+    email,
+    phone,
+    company: str(raw.company, 200),
+    subject: str(raw.subject, 200),
+    productTitle: str(raw.productTitle, 200),
+    message,
     id,
     status: 'pending',
     createdAt,
