@@ -42,10 +42,12 @@ jobs:
       - name: Write Firebase service account
         run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/sa.json"
 
-      - name: Deploy Hosting and Firestore rules
+      # Firestore rules are deployed manually: `firebase deploy --only firestore:rules`
+      # (the CI service account lacks serviceusage permission required by that target)
+      - name: Deploy Hosting
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
-        run: npx --yes firebase-tools@latest deploy --only hosting,firestore:rules --project fidar-38c3d --non-interactive
+        run: npx --yes firebase-tools@latest deploy --only hosting --project fidar-38c3d --non-interactive
 
       - name: Remove service account file
         if: always()

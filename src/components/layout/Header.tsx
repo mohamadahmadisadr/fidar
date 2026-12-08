@@ -68,7 +68,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-xl tracking-tight text-[#002B66]">
-                  Fidar BestSupplier <span className="text-[#1A1A1A]">GmbH</span>
+                  Fidar BestSupplier GmbH
                 </span>
               </div>
               <p className="text-[11px] text-[#002B66]/80 font-bold tracking-wider">

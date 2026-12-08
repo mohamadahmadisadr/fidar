@@ -67,7 +67,7 @@ export const Footer: React.FC<FooterProps> = ({
               </div>
               <div className="text-center">
                 <h3 className="font-black text-xl text-white tracking-tight">
-                  Fidar BestSupplier <span className="text-[#FDB813]">GmbH</span>
+                  Fidar BestSupplier GmbH
                 </h3>
                 <p className="text-[11px] text-[#ABC2E8] font-bold tracking-wider">
                   {t.topBar.subtitle}
