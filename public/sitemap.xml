@@ -2,12 +2,12 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
-    <loc>https://fidar-38c3d.web.app/</loc>
-    <lastmod>2026-07-26</lastmod>
+    <loc>https://fidarbs.at/</loc>
+    <lastmod>2026-12-07</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
-    <xhtml:link rel="alternate" hreflang="de" href="https://fidar-38c3d.web.app/?lang=de" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://fidar-38c3d.web.app/?lang=en" />
-    <xhtml:link rel="alternate" hreflang="fa" href="https://fidar-38c3d.web.app/?lang=fa" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://fidarbs.at/?lang=de" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://fidarbs.at/?lang=en" />
+    <xhtml:link rel="alternate" hreflang="fa" href="https://fidarbs.at/?lang=fa" />
   </url>
 </urlset>
