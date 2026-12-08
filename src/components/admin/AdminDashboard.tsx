@@ -51,7 +51,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onReturnToSite, 
     isAuthenticated,
     isLoggingIn,
     loginError,
-    login: handleAdminLogin,
+    login: handleGoogleLogin,
     logout: handleLogout,
   } = useAdminAuth(siteConfig.adminEmails);
 
@@ -384,7 +384,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onReturnToSite, 
       <AdminLoginLock
         isLoggingIn={isLoggingIn}
         loginError={loginError}
-        onLogin={handleAdminLogin}
+        onGoogleLogin={handleGoogleLogin}
         onReturnToSite={onReturnToSite}
       />
     );
